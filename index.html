@@ -1,0 +1,1513 @@
+<!DOCTYPE html>
+
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+<meta name="theme-color" content="#0a0a06">
+<title>DOSSIER #KW-2026 — CRYPTOCOMIKS INVESTIGATION</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js">
+/* ══════════════════════════
+   READING PROGRESS BAR
+══════════════════════════ */
+(function(){
+  const bar=document.getElementById('readProgress');
+  if(!bar)return;
+  window.addEventListener('scroll',()=>{
+    const h=document.documentElement.scrollHeight-window.innerHeight;
+    bar.style.width=(window.scrollY/h*100)+'%';
+  },{passive:true});
+})();
+
+/* ══════════════════════════
+REVEAL TEXT WORD BY WORD
+══════════════════════════ */
+(function(){
+document.querySelectorAll(’.reveal-text’).forEach(el=>{
+const html=el.innerHTML;
+const wrapped=html.replace(/([^\s<>]+)/g,(w,p,o,s)=>{
+// skip HTML tags
+const before=s.slice(0,o);
+const openTags=(before.match(/<[^/][^>]*>/g)||[]).length;
+const closeTags=(before.match(/</[^>]+>/g)||[]).length;
+if(openTags>closeTags)return w;
+return `<span class="word">${w}</span>`;
+});
+el.innerHTML=wrapped;
+});
+
+const revObs=new IntersectionObserver(entries=>{
+entries.forEach(e=>{
+if(!e.isIntersecting)return;
+const words=e.target.querySelectorAll(’.word’);
+words.forEach((w,i)=>setTimeout(()=>w.classList.add(‘shown’),i*45));
+revObs.unobserve(e.target);
+});
+},{threshold:.1});
+
+document.querySelectorAll(’.reveal-text’).forEach(el=>revObs.observe(el));
+
+// Pull quotes
+const pqObs=new IntersectionObserver(entries=>{
+entries.forEach(e=>{if(e.isIntersecting){e.target.classList.add(‘show’);pqObs.unobserve(e.target)}});
+},{threshold:.15});
+document.querySelectorAll(’.pull-quote’).forEach(el=>pqObs.observe(el));
+})();
+
+/* ══════════════════════════
+RADAR CHART — INFLUENCE
+══════════════════════════ */
+function initRadar(){
+const ctx=document.getElementById(‘chartRadar’);
+if(!ctx||ctx._chartInited)return;
+ctx._chartInited=true;
+new Chart(ctx,{
+type:‘radar’,
+data:{
+labels:[‘Wall Street’,‘Fed / Banque Centrale’,‘Silicon Valley’,‘Crypto / Web3’,‘Politique’,‘Académique’],
+datasets:[
+{label:‘Kevin Warsh’,data:[88,82,78,65,72,70],
+borderColor:’#e8a000’,backgroundColor:‘rgba(232,160,0,0.1)’,
+borderWidth:2,pointBackgroundColor:’#e8a000’,pointRadius:4,pointHoverRadius:6},
+{label:‘Jerome Powell (réf.)’,data:[55,95,20,5,60,65],
+borderColor:’#cc2200’,backgroundColor:‘rgba(204,34,0,0.06)’,
+borderWidth:1.5,borderDash:[4,4],pointBackgroundColor:’#cc2200’,pointRadius:3}
+]
+},
+options:{
+responsive:true,maintainAspectRatio:false,
+animation:{duration:1600,easing:‘easeOutQuart’},
+plugins:{
+legend:{display:true,position:‘bottom’,labels:{color:‘rgba(200,185,122,0.5)’,font:{size:8},boxWidth:10,padding:10}},
+tooltip:{backgroundColor:’#111108’,borderColor:’#e8a000’,borderWidth:1,titleColor:’#e8a000’,bodyColor:’#c8b97a’}
+},
+scales:{
+r:{
+backgroundColor:‘rgba(0,0,0,0.3)’,
+grid:{color:‘rgba(200,185,122,0.1)’},
+angleLines:{color:‘rgba(200,185,122,0.1)’},
+pointLabels:{color:‘rgba(200,185,122,0.6)’,font:{size:9,family:”‘Share Tech Mono’,monospace”}},
+ticks:{display:false,beginAtZero:true,max:100}
+}
+}
+},
+plugins:[bgPlugin]
+});
+}
+
+// Hook radar into observer
+const origObs=obs; // extend existing observer to also trigger radar
+const radarEl=document.getElementById(‘chartRadar’);
+if(radarEl){
+const radarDoc=radarEl.closest(’.doc’);
+if(radarDoc){
+const radarDocObs=new IntersectionObserver(entries=>{
+entries.forEach(e=>{
+if(e.isIntersecting){initRadar();radarDocObs.unobserve(e.target)}
+});
+},{threshold:.06});
+radarDocObs.observe(radarDoc);
+}
+}
+
+/* ══════════════════════════════════════
+PAC-MAN GAME — FED RUNNER
+══════════════════════════════════════ */
+(function(){
+const canvas=document.getElementById(‘pacCanvas’);
+if(!canvas)return;
+const ctx=canvas.getContext(‘2d’);
+const eggEl=document.getElementById(‘pacEgg’);
+
+const SIZE=20;  // cell size px
+const COLS=14;const ROWS=14;
+const W=COLS*SIZE;const H=ROWS*SIZE;
+canvas.width=W;canvas.height=H;
+
+function setCanvasSize(){
+const maxW=Math.min(canvas.parentElement.clientWidth-28,400);
+const scale=Math.min(maxW/W,1);
+canvas.style.width=Math.round(W*scale)+‘px’;
+canvas.style.height=Math.round(H*scale)+‘px’;
+}
+setCanvasSize();window.addEventListener(‘resize’,setCanvasSize);
+
+// MAZE — 0=dot, 1=wall, 2=empty, 3=power pellet
+const MAZE=[
+[1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+[1,3,0,0,0,0,1,1,0,0,0,0,3,1],
+[1,0,1,1,0,0,0,0,0,0,1,1,0,1],
+[1,0,1,2,0,1,1,1,1,0,2,1,0,1],
+[1,0,0,0,0,0,2,2,0,0,0,0,0,1],
+[1,1,0,1,1,2,1,1,2,1,1,0,1,1],
+[1,1,0,1,2,0,0,0,0,2,1,0,1,1],
+[1,1,0,1,2,0,2,2,0,2,1,0,1,1],
+[1,1,0,1,1,2,1,1,2,1,1,0,1,1],
+[1,0,0,0,0,0,2,2,0,0,0,0,0,1],
+[1,0,1,2,0,1,1,1,1,0,2,1,0,1],
+[1,0,1,1,0,0,0,0,0,0,1,1,0,1],
+[1,3,0,0,0,0,1,1,0,0,0,0,3,1],
+[1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+];
+
+let grid,pacman,ghosts,score,lives,level,running,over,won,animId,mouthAngle;
+
+function countDots(g){let n=0;g.forEach(r=>r.forEach(c=>{if(c===0||c===3)n++}));return n}
+
+function initGame(){
+grid=MAZE.map(r=>[…r]);
+score=0;lives=3;level=1;running=false;over=false;won=false;
+mouthAngle=0;
+pacman={x:1,y:1,dx:0,dy:0,nextDx:0,nextDy:0,power:0};
+ghosts=[
+{x:6,y:6,dx:1,dy:0,color:’#ff4444’,scared:false},
+{x:7,y:6,dx:-1,dy:0,color:’#ffb8ff’,scared:false},
+{x:6,y:7,dx:0,dy:1,color:’#ffb852’,scared:false},
+];
+updateUI();
+draw();
+}
+
+function updateUI(){
+const sc=document.getElementById(‘pacScore’);
+const lv=document.getElementById(‘pacLives’);
+const lvl=document.getElementById(‘pacLevel’);
+if(sc)sc.textContent=String(score).padStart(3,‘0’);
+if(lv)lv.textContent=‘♦’.repeat(lives)+‘◇’.repeat(Math.max(0,3-lives));
+if(lvl)lvl.textContent=level;
+}
+
+function canMove(x,y){return x>=0&&x<COLS&&y>=0&&y<ROWS&&grid[y][x]!==1}
+
+function movePac(){
+// try next direction
+const nx=pacman.x+pacman.nextDx,ny=pacman.y+pacman.nextDy;
+if(canMove(nx,ny)){pacman.dx=pacman.nextDx;pacman.dy=pacman.nextDy}
+const mx=pacman.x+pacman.dx,my=pacman.y+pacman.dy;
+if(canMove(mx,my)){
+pacman.x=mx;pacman.y=my;
+const cell=grid[pacman.y][pacman.x];
+if(cell===0){grid[pacman.y][pacman.x]=2;score+=10;updateUI()}
+if(cell===3){grid[pacman.y][pacman.x]=2;score+=50;pacman.power=30;ghosts.forEach(g=>g.scared=true);updateUI()}
+}
+if(pacman.power>0){pacman.power–;if(pacman.power===0)ghosts.forEach(g=>g.scared=false)}
+}
+
+function moveGhosts(){
+ghosts.forEach(g=>{
+const dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+// prefer toward/away pacman
+let best=null,bestScore=-999;
+dirs.forEach(([dx,dy])=>{
+const nx=g.x+dx,ny=g.y+dy;
+if(!canMove(nx,ny))return;
+const dist=g.scared?
+(nx-pacman.x)**2+(ny-pacman.y)**2 :
+-((nx-pacman.x)**2+(ny-pacman.y)**2);
+if(dist>bestScore){bestScore=dist;best={dx,dy}}
+});
+if(best&&Math.random()>.25){g.x+=best.dx;g.y+=best.dy}
+else{
+const v=dirs.filter(([dx,dy])=>canMove(g.x+dx,g.y+dy));
+if(v.length){const r=v[Math.floor(Math.random()*v.length)];g.x+=r[0];g.y+=r[1]}
+}
+});
+}
+
+function checkCollision(){
+ghosts.forEach(g=>{
+if(g.x===pacman.x&&g.y===pacman.y){
+if(g.scared){score+=200;g.x=6;g.y=6;g.scared=false;updateUI()}
+else{lives–;updateUI();if(lives<=0){running=false;over=true}else{pacman.x=1;pacman.y=1;pacman.dx=0;pacman.dy=0}}
+}
+});
+if(countDots(grid)===0){won=true;running=false}
+}
+
+function draw(){
+ctx.fillStyle=’#000’;ctx.fillRect(0,0,W,H);
+// maze
+grid.forEach((row,gy)=>{
+row.forEach((cell,gx)=>{
+const px=gx*SIZE,py=gy*SIZE;
+if(cell===1){
+ctx.fillStyle=’#1a1a60’;ctx.fillRect(px,py,SIZE,SIZE);
+ctx.strokeStyle=’#3333aa’;ctx.lineWidth=1;ctx.strokeRect(px+.5,py+.5,SIZE-1,SIZE-1);
+} else if(cell===0){
+ctx.fillStyle=’#e8a000’;ctx.beginPath();ctx.arc(px+SIZE/2,py+SIZE/2,2,0,Math.PI*2);ctx.fill();
+} else if(cell===3){
+ctx.fillStyle=’#ffff00’;ctx.shadowColor=’#ffff00’;ctx.shadowBlur=8;
+ctx.beginPath();ctx.arc(px+SIZE/2,py+SIZE/2,5,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;
+}
+});
+});
+// pac-man
+mouthAngle+=0.25;
+const mouth=Math.abs(Math.sin(mouthAngle))*0.4;
+const px=pacman.x*SIZE+SIZE/2,py=pacman.y*SIZE+SIZE/2;
+let rot=0;
+if(pacman.dx===1)rot=0;else if(pacman.dx===-1)rot=Math.PI;
+else if(pacman.dy===1)rot=Math.PI/2;else if(pacman.dy===-1)rot=-Math.PI/2;
+ctx.save();ctx.translate(px,py);ctx.rotate(rot);
+ctx.fillStyle=’#ffff00’;ctx.shadowColor=’#ffff00’;ctx.shadowBlur=6;
+ctx.beginPath();ctx.moveTo(0,0);
+ctx.arc(0,0,SIZE/2-2,mouth,Math.PI*2-mouth);ctx.closePath();ctx.fill();
+ctx.shadowBlur=0;ctx.restore();
+// ghosts
+ghosts.forEach(g=>{
+const gx=g.x*SIZE+SIZE/2,gy=g.y*SIZE+SIZE/2;
+const col=g.scared?’#0044ff’:g.color;
+ctx.fillStyle=col;ctx.shadowColor=col;ctx.shadowBlur=g.scared?4:8;
+ctx.beginPath();
+ctx.arc(gx,gy-2,SIZE/2-2,Math.PI,0);
+ctx.lineTo(gx+SIZE/2-2,gy+SIZE/2-2);
+for(let i=0;i<3;i++)ctx.arc(gx+SIZE/2-2-(i+.5)*(SIZE-4)/3,gy+SIZE/2-2,(SIZE-4)/6,0,Math.PI,true);
+ctx.lineTo(gx-SIZE/2+2,gy+SIZE/2-2);ctx.closePath();ctx.fill();
+ctx.shadowBlur=0;
+// eyes
+ctx.fillStyle=’#fff’;
+ctx.beginPath();ctx.arc(gx-4,gy-2,3,0,Math.PI*2);ctx.fill();
+ctx.beginPath();ctx.arc(gx+4,gy-2,3,0,Math.PI*2);ctx.fill();
+ctx.fillStyle=’#000’;
+ctx.beginPath();ctx.arc(gx-3,gy-2,1.5,0,Math.PI*2);ctx.fill();
+ctx.beginPath();ctx.arc(gx+5,gy-2,1.5,0,Math.PI*2);ctx.fill();
+});
+// overlays
+if(over||won){
+ctx.fillStyle=‘rgba(0,0,0,.75)’;ctx.fillRect(0,0,W,H);
+ctx.font=‘bold 10px Press Start 2P,monospace’;ctx.textAlign=‘center’;
+ctx.fillStyle=won?’#ffff00’:’#cc2200’;
+ctx.fillText(won?‘VICTOIRE !’:‘GAME OVER’,W/2,H/2-10);
+ctx.font=‘7px Press Start 2P,monospace’;ctx.fillStyle=‘rgba(200,185,122,.6)’;
+ctx.fillText(won?‘EASTER EGG DÉBLOQUÉ ↓’:‘RELANCE avec ↺ RESET’,W/2,H/2+14);
+} else if(!running){
+ctx.fillStyle=‘rgba(0,0,0,.6)’;ctx.fillRect(0,0,W,H);
+ctx.font=‘6px Press Start 2P,monospace’;ctx.textAlign=‘center’;
+ctx.fillStyle=‘rgba(232,160,0,.7)’;ctx.fillText(‘APPUIE SUR ▶ JOUER’,W/2,H/2+6);
+}
+}
+
+let tick=0;
+function loop(){
+animId=requestAnimationFrame(loop);
+tick++;
+if(tick%8===0){movePac();moveGhosts();checkCollision()}
+draw();
+if(won){
+cancelAnimationFrame(animId);animId=null;
+setTimeout(()=>{
+if(eggEl){eggEl.classList.add(‘show’);eggEl.scrollIntoView({behavior:‘smooth’,block:‘center’})}
+},600);
+}
+if(over){cancelAnimationFrame(animId);animId=null}
+}
+
+// controls
+const keys={};
+document.addEventListener(‘keydown’,e=>{
+if([‘ArrowUp’,‘ArrowDown’,‘ArrowLeft’,‘ArrowRight’].includes(e.key))e.preventDefault();
+keys[e.key]=true;
+if(e.key===‘ArrowLeft’){pacman.nextDx=-1;pacman.nextDy=0}
+if(e.key===‘ArrowRight’){pacman.nextDx=1;pacman.nextDy=0}
+if(e.key===‘ArrowUp’){pacman.nextDx=0;pacman.nextDy=-1}
+if(e.key===‘ArrowDown’){pacman.nextDx=0;pacman.nextDy=1}
+});
+
+function setDir(dx,dy){pacman.nextDx=dx;pacman.nextDy=dy}
+document.getElementById(‘pd-up’)?.addEventListener(‘click’,()=>setDir(0,-1));
+document.getElementById(‘pd-down’)?.addEventListener(‘click’,()=>setDir(0,1));
+document.getElementById(‘pd-left’)?.addEventListener(‘click’,()=>setDir(-1,0));
+document.getElementById(‘pd-right’)?.addEventListener(‘click’,()=>setDir(1,0));
+[‘touchstart’].forEach(ev=>{
+document.getElementById(‘pd-up’)?.addEventListener(ev,e=>{e.preventDefault();setDir(0,-1)},{passive:false});
+document.getElementById(‘pd-down’)?.addEventListener(ev,e=>{e.preventDefault();setDir(0,1)},{passive:false});
+document.getElementById(‘pd-left’)?.addEventListener(ev,e=>{e.preventDefault();setDir(-1,0)},{passive:false});
+document.getElementById(‘pd-right’)?.addEventListener(ev,e=>{e.preventDefault();setDir(1,0)},{passive:false});
+});
+
+// swipe
+let sx=0,sy=0;
+canvas.addEventListener(‘touchstart’,e=>{sx=e.touches[0].clientX;sy=e.touches[0].clientY},{passive:true});
+canvas.addEventListener(‘touchend’,e=>{
+const dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;
+if(Math.abs(dx)>Math.abs(dy)){setDir(dx>0?1:-1,0)}else{setDir(0,dy>0?1:-1)}
+},{passive:true});
+
+document.getElementById(‘pacStart’)?.addEventListener(‘click’,()=>{
+if(!running&&!over&&!won){running=true;if(!animId)loop()}
+});
+document.getElementById(‘pacReset’)?.addEventListener(‘click’,()=>{
+running=false;cancelAnimationFrame(animId);animId=null;
+if(eggEl)eggEl.classList.remove(‘show’);
+initGame();
+});
+
+initGame();
+})();
+
+</script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Special+Elite&family=Share+Tech+Mono&family=Courier+Prime:wght@400;700&family=Press+Start+2P&display=swap');
+
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html{background:#0a0a06;-webkit-text-size-adjust:100%}
+
+body{
+background:#0a0a06 !important;
+color:#c8b97a;
+font-family:‘Courier Prime’,monospace;
+min-height:100vh;
+overflow-x:hidden;
+-webkit-font-smoothing:antialiased;
+}
+
+:root{
+–bg:#0a0a06;
+–bg2:#111108;
+–paper:#1a1a10;
+–khaki:#c8b97a;
+–khaki-dim:#7a6e42;
+–khaki-faint:#3a3420;
+–red:#cc2200;
+–red-dim:#661100;
+–amber:#e8a000;
+–green:#4a8a2a;
+–green-bright:#6ab840;
+–white:#e8e0c0;
+–bdr:rgba(200,185,122,.2);
+–bdr-strong:rgba(200,185,122,.4);
+}
+
+/* GRAIN TEXTURE */
+body::before{
+content:’’;position:fixed;inset:0;
+background-image:url(“data:image/svg+xml,%3Csvg viewBox=‘0 0 256 256’ xmlns=‘http://www.w3.org/2000/svg’%3E%3Cfilter id=‘noise’%3E%3CfeTurbulence type=‘fractalNoise’ baseFrequency=‘0.9’ numOctaves=‘4’ stitchTiles=‘stitch’/%3E%3C/filter%3E%3Crect width=‘100%25’ height=‘100%25’ filter=‘url(%23noise)’ opacity=‘0.04’/%3E%3C/svg%3E”);
+pointer-events:none;z-index:800;opacity:.6;
+}
+
+/* SCANLINES */
+body::after{
+content:’’;position:fixed;inset:0;
+background:repeating-linear-gradient(0deg,transparent 0,transparent 3px,rgba(0,0,0,.08) 3px,rgba(0,0,0,.08) 4px);
+pointer-events:none;z-index:801;
+}
+
+/* ── LAYOUT ── */
+.wrap{position:relative;z-index:10;width:100%;max-width:680px;margin:0 auto;padding:14px 13px 60px}
+
+/* ── TOP BANNER ── */
+.top-banner{
+background:var(–red);
+color:#fff;
+text-align:center;
+padding:8px 12px;
+font-family:‘Press Start 2P’,monospace;
+font-size:7px;
+letter-spacing:2px;
+line-height:2;
+margin-bottom:0;
+animation:bannerPulse 3s ease-in-out infinite;
+}
+@keyframes bannerPulse{0%,100%{opacity:1}50%{opacity:.85}}
+
+/* ── HEADER ── */
+.header{
+background:var(–paper);
+border:2px solid var(–bdr-strong);
+border-top:4px solid var(–red);
+padding:20px 16px 18px;
+margin-bottom:18px;
+position:relative;
+overflow:hidden;
+}
+
+/* aged paper lines */
+.header::before{
+content:’’;position:absolute;inset:0;
+background:repeating-linear-gradient(0deg,transparent 0,transparent 22px,rgba(200,185,122,.04) 22px,rgba(200,185,122,.04) 23px);
+pointer-events:none;
+}
+
+.file-ref{
+font-family:‘Share Tech Mono’,monospace;
+font-size:9px;color:var(–khaki-dim);
+letter-spacing:3px;margin-bottom:12px;
+display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;
+}
+
+.classified-stamp{
+display:inline-block;
+border:3px solid var(–red);
+color:var(–red);
+font-family:‘Special Elite’,serif;
+font-size:clamp(11px,3vw,16px);
+letter-spacing:4px;
+padding:4px 10px;
+transform:rotate(-2deg);
+text-align:center;
+margin-bottom:10px;
+text-shadow:0 0 8px rgba(204,34,0,.3);
+animation:stampFlicker 6s ease-in-out infinite;
+white-space:nowrap;
+}
+@keyframes stampFlicker{0%,94%,100%{opacity:1}95%{opacity:.7}}
+
+.subject-line{
+font-family:‘Special Elite’,serif;
+font-size:clamp(9px,2.5vw,13px);
+color:var(–khaki-dim);
+letter-spacing:2px;
+margin-bottom:6px;
+}
+
+.h-name{
+font-family:‘Special Elite’,serif;
+font-size:clamp(28px,9vw,52px);
+color:var(–khaki);
+line-height:1.05;
+text-shadow:0 0 30px rgba(200,185,122,.15);
+position:relative;z-index:2;
+letter-spacing:2px;
+}
+
+.h-sub{
+font-family:‘Share Tech Mono’,monospace;
+font-size:clamp(9px,2.5vw,12px);
+color:var(–amber);
+letter-spacing:3px;
+margin-top:6px;
+}
+
+/* photo placeholder with redaction effect */
+.id-block{
+display:flex;gap:14px;align-items:flex-start;
+margin-top:14px;
+flex-wrap:wrap;
+}
+
+.id-photo{
+width:80px;height:96px;flex-shrink:0;
+background:var(–khaki-faint);
+border:1px solid var(–bdr-strong);
+display:flex;flex-direction:column;align-items:center;justify-content:center;
+gap:4px;position:relative;overflow:hidden;
+}
+.id-photo::before{content:’’;position:absolute;inset:0;background:repeating-linear-gradient(45deg,transparent,transparent 4px,rgba(200,185,122,.04) 4px,rgba(200,185,122,.04) 5px)}
+.id-photo-icon{font-size:32px;filter:grayscale(1) sepia(1) brightness(.6)}
+.id-photo-label{font-family:‘Share Tech Mono’,monospace;font-size:6px;color:var(–khaki-dim);letter-spacing:2px}
+
+.id-fields{flex:1;min-width:180px}
+.id-row{
+display:flex;gap:6px;margin-bottom:5px;
+border-bottom:1px solid rgba(200,185,122,.08);
+padding-bottom:5px;
+}
+.id-label{
+font-family:‘Share Tech Mono’,monospace;
+font-size:8px;color:var(–khaki-dim);
+width:80px;flex-shrink:0;letter-spacing:1px;line-height:1.6;
+}
+.id-val{
+font-family:‘Courier Prime’,monospace;
+font-size:11px;color:var(–white);
+line-height:1.6;
+}
+
+/* redacted text */
+.redact{
+display:inline-block;
+background:var(–khaki-dim);
+color:transparent;
+border-radius:1px;
+user-select:none;
+font-size:inherit;
+min-width:60px;
+height:1em;
+vertical-align:middle;
+}
+
+/* ── SECTION DIVIDER ── */
+.sec-div{
+display:flex;align-items:center;gap:10px;
+margin:18px 0 12px;
+}
+.sec-div-line{flex:1;height:1px;background:var(–bdr)}
+.sec-div-label{
+font-family:‘Share Tech Mono’,monospace;
+font-size:7px;color:var(–khaki-dim);
+letter-spacing:3px;white-space:nowrap;
+}
+
+/* ── DOCUMENT BLOCKS ── */
+.doc{
+background:var(–paper);
+border:1px solid var(–bdr);
+margin-bottom:14px;
+position:relative;
+opacity:0;transform:translateY(14px);
+transition:opacity .5s ease,transform .5s ease;
+}
+.doc.visible{opacity:1;transform:translateY(0)}
+
+.doc::before{
+content:’’;position:absolute;inset:0;
+background:repeating-linear-gradient(0deg,transparent 0,transparent 22px,rgba(200,185,122,.025) 22px,rgba(200,185,122,.025) 23px);
+pointer-events:none;
+}
+
+.doc-bar{
+background:rgba(200,185,122,.06);
+border-bottom:1px solid var(–bdr);
+padding:5px 10px;
+display:flex;justify-content:space-between;align-items:center;
+}
+.doc-title{
+font-family:‘Share Tech Mono’,monospace;
+font-size:7px;color:var(–khaki);
+letter-spacing:2px;line-height:1.6;
+}
+.doc-ref{
+font-family:‘Share Tech Mono’,monospace;
+font-size:6px;color:var(–khaki-dim);
+letter-spacing:1px;
+}
+.doc-body{padding:15px;position:relative;z-index:1}
+
+/* ── SECTION TITLE ── */
+.stitle{
+font-family:‘Special Elite’,serif;
+font-size:clamp(16px,5vw,22px);
+color:var(–amber);
+border-bottom:1px solid rgba(232,160,0,.2);
+padding-bottom:5px;margin-bottom:12px;
+display:flex;align-items:center;gap:8px;
+letter-spacing:1px;
+}
+.stitle::before{content:‘▶’;color:var(–red);font-size:11px;font-family:‘Share Tech Mono’,monospace}
+
+/* ── TEXT ── */
+p{font-size:12px;line-height:1.85;color:rgba(200,185,122,.85);margin-bottom:9px}
+ul{padding-left:18px;margin:9px 0}
+li{font-size:12px;line-height:1.85;color:rgba(200,185,122,.8);margin-bottom:4px}
+li::marker{color:var(–red)}
+.hl{color:var(–amber)}
+.hlw{color:var(–white)}
+.hlg{color:var(–green-bright)}
+.hlr{color:var(–red)}
+code{background:rgba(200,185,122,.08);border:1px solid var(–bdr);padding:1px 5px;color:var(–amber);font-size:11px}
+
+/* ── FACT CARDS ── */
+.fact-grid{display:grid;grid-template-columns:1fr;gap:9px;margin:12px 0}
+@media(min-width:460px){.fact-grid{grid-template-columns:repeat(2,1fr)}}
+
+.fact-card{
+border:1px solid var(–bdr);
+padding:12px;background:rgba(200,185,122,.03);
+position:relative;
+opacity:0;transform:translateY(10px);
+transition:opacity .4s ease,transform .4s ease;
+}
+.fact-card.show{opacity:1;transform:translateY(0)}
+.fact-card:hover{border-color:var(–khaki-dim);background:rgba(200,185,122,.06)}
+
+/* corner clip */
+.fact-card::after{
+content:’’;position:absolute;
+top:0;right:0;width:12px;height:12px;
+background:linear-gradient(135deg, transparent 50%, var(–bdr-strong) 50%);
+}
+
+.fc-label{
+font-family:‘Share Tech Mono’,monospace;
+font-size:6px;color:var(–khaki-dim);
+letter-spacing:2px;margin-bottom:6px;line-height:1.6;
+}
+.fc-val{
+font-family:‘Special Elite’,serif;
+font-size:clamp(20px,5vw,26px);
+color:var(–amber);
+line-height:1;
+}
+.fc-val.red{color:var(–red)}
+.fc-val.green{color:var(–green-bright)}
+.fc-val.white{color:var(–white)}
+
+/* ── TIMELINE ── */
+.timeline{margin:12px 0}
+.tl-item{
+display:flex;gap:12px;margin-bottom:14px;
+opacity:0;transform:translateX(-10px);
+transition:opacity .4s ease,transform .4s ease;
+}
+.tl-item.show{opacity:1;transform:translateX(0)}
+.tl-left{display:flex;flex-direction:column;align-items:center;gap:0}
+.tl-year{
+font-family:‘Share Tech Mono’,monospace;
+font-size:8px;color:var(–red);
+letter-spacing:1px;white-space:nowrap;
+background:var(–bg2);
+border:1px solid var(–red-dim);
+padding:2px 5px;
+}
+.tl-line{width:1px;flex:1;background:var(–bdr);margin-top:3px}
+.tl-content{flex:1;padding-bottom:4px}
+.tl-event{font-size:12px;color:var(–white);line-height:1.7;font-family:‘Courier Prime’,monospace}
+.tl-note{font-size:10px;color:var(–khaki-dim);margin-top:3px;font-style:italic}
+
+/* ── CRYPTO TABLE ── */
+.ctbl{width:100%;border-collapse:collapse;margin:12px 0;font-size:11px}
+.ctbl th{
+background:rgba(204,34,0,.1);
+color:var(–red);
+font-family:‘Share Tech Mono’,monospace;
+font-size:6px;padding:6px 8px;
+border:1px solid rgba(204,34,0,.2);
+text-align:left;letter-spacing:1px;line-height:1.7;
+}
+.ctbl td{
+padding:6px 8px;border:1px solid rgba(200,185,122,.08);
+color:rgba(200,185,122,.8);font-size:11px;
+vertical-align:top;line-height:1.5;
+opacity:0;transform:translateX(-6px);
+transition:opacity .3s ease,transform .3s ease;
+}
+.ctbl td.show{opacity:1;transform:translateX(0)}
+.ctbl tr:hover td{background:rgba(200,185,122,.04);color:var(–white)}
+.badge{
+display:inline-block;
+font-family:‘Share Tech Mono’,monospace;
+font-size:6px;padding:2px 5px;
+border:1px solid;border-radius:1px;
+vertical-align:middle;
+}
+.badge-defi{color:var(–green-bright);border-color:rgba(74,138,42,.4);background:rgba(74,138,42,.08)}
+.badge-l1{color:var(–amber);border-color:rgba(232,160,0,.4);background:rgba(232,160,0,.08)}
+.badge-nft{color:#9966cc;border-color:rgba(153,102,204,.4);background:rgba(153,102,204,.08)}
+.badge-pay{color:var(–white);border-color:rgba(232,224,192,.3);background:rgba(232,224,192,.05)}
+.badge-vc{color:#66aaff;border-color:rgba(102,170,255,.3);background:rgba(102,170,255,.07)}
+
+/* ── STAT BARS ── */
+.srow{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.slbl{font-family:‘Share Tech Mono’,monospace;font-size:6px;color:var(–khaki-dim);width:90px;flex-shrink:0;line-height:1.6;letter-spacing:1px}
+.sbar{flex:1;height:7px;background:rgba(200,185,122,.07);border:1px solid rgba(200,185,122,.15);overflow:hidden}
+.sfill{height:100%;width:0;background:var(–amber);box-shadow:0 0 5px rgba(232,160,0,.3);transition:width 2s cubic-bezier(.1,0,.3,1)}
+.sf-red{background:var(–red);box-shadow:0 0 5px rgba(204,34,0,.3)}
+.sf-green{background:var(–green-bright);box-shadow:0 0 5px rgba(106,184,64,.3)}
+.sval{font-family:‘Courier Prime’,monospace;font-size:13px;color:var(–amber);width:50px;text-align:right;flex-shrink:0}
+
+/* ── QUOTE BOX ── */
+.qt{
+border-left:3px solid var(–red);
+padding:10px 14px;margin:12px 0;
+background:rgba(200,185,122,.03);
+color:rgba(200,185,122,.9);
+font-style:italic;font-size:12px;line-height:1.75;
+}
+.qtsrc{font-size:10px;color:var(–khaki-dim);font-style:normal;margin-top:5px}
+
+/* ── CHART CONTAINERS ── */
+.chart-wrap{
+margin:14px 0;background:rgba(200,185,122,.02);
+border:1px solid var(–bdr);padding:12px 10px 10px;
+position:relative;
+}
+.chart-title{
+font-family:‘Share Tech Mono’,monospace;
+font-size:7px;color:var(–khaki-dim);
+margin-bottom:10px;letter-spacing:2px;
+text-align:center;text-transform:uppercase;
+}
+.chart-note{font-family:‘Share Tech Mono’,monospace;font-size:8px;color:var(–khaki-dim);text-align:center;margin-top:8px}
+
+/* ── ALERT BOX ── */
+.alert{
+border:2px solid var(–red);
+padding:12px 14px;margin:12px 0;
+background:rgba(204,34,0,.05);
+position:relative;
+}
+.alert-tag{
+font-family:‘Share Tech Mono’,monospace;
+font-size:7px;color:var(–red);
+letter-spacing:2px;margin-bottom:6px;display:block;
+}
+.alert p{color:rgba(200,185,122,.9)}
+
+/* ── DIVIDER ── */
+.divider{text-align:center;color:rgba(200,185,122,.15);font-size:10px;letter-spacing:3px;margin:14px 0;font-family:‘Share Tech Mono’,monospace}
+
+/* ── LOADER ── */
+.ldr{width:100%;height:2px;background:rgba(200,185,122,.07);overflow:hidden;margin:10px 0}
+.ldrf{height:100%;background:linear-gradient(90deg,transparent,var(–amber),transparent);width:40%;animation:lda 2s linear infinite}
+@keyframes lda{0%{margin-left:-40%}100%{margin-left:140%}}
+
+/* ── BLINK ── */
+.blink{animation:blk 1s step-end infinite}
+@keyframes blk{50%{opacity:0}}
+
+/* ── FLAVOR ── */
+.flavor{text-align:center;font-family:‘Special Elite’,serif;font-size:13px;color:rgba(200,185,122,.22);font-style:italic;margin:5px 0 11px}
+
+/* ── CONCLUSION / CTA ── */
+.cta{
+border:2px solid var(–amber);padding:22px 16px;
+text-align:center;background:var(–paper);
+position:relative;overflow:hidden;
+animation:ctap 4s ease-in-out infinite;
+margin-bottom:20px;
+}
+@keyframes ctap{0%,100%{box-shadow:0 0 16px rgba(232,160,0,.06)}50%{box-shadow:0 0 36px rgba(232,160,0,.16)}}
+.cta::before{content:’’;position:absolute;inset:0;background:repeating-linear-gradient(0deg,transparent 0,transparent 22px,rgba(200,185,122,.02) 22px,rgba(200,185,122,.02) 23px);pointer-events:none}
+.cta-title{font-family:‘Special Elite’,serif;font-size:clamp(22px,7vw,34px);color:var(–amber);margin-bottom:8px;position:relative}
+.cta-sub{font-family:‘Share Tech Mono’,monospace;font-size:7px;color:var(–khaki);margin-bottom:12px;line-height:2;position:relative}
+.cta-body{font-size:12px;color:rgba(200,185,122,.8);line-height:1.85;margin-bottom:18px;position:relative}
+.cta-btn{
+display:inline-block;background:var(–amber);color:#000;
+font-family:‘Press Start 2P’,monospace;font-size:8px;
+padding:12px 20px;text-decoration:none;
+box-shadow:4px 4px 0 #5a3d00;letter-spacing:1px;cursor:pointer;
+position:relative;
+}
+
+/* ── FOOTER ── */
+.footer{border-top:1px solid var(–bdr);padding:16px 0;text-align:center}
+.footer p{font-size:9px;color:var(–khaki-dim);line-height:1.9;font-family:‘Share Tech Mono’,monospace}
+
+/* ── BOTTOM STAMP ── */
+.bottom-stamp{
+text-align:center;margin:16px 0;
+font-family:‘Special Elite’,serif;
+font-size:clamp(18px,5vw,28px);
+color:var(–red-dim);
+letter-spacing:6px;
+border:2px solid var(–red-dim);
+padding:8px;
+transform:rotate(1deg);
+opacity:.4;
+}
+
+/* number flash */
+@keyframes numFlash{0%{color:#fff}100%{}}
+
+/* ── READING PROGRESS BAR ── */
+#readProgress{position:fixed;top:0;left:0;height:3px;background:linear-gradient(90deg,#cc2200,#e8a000);width:0%;z-index:9999;box-shadow:0 0 8px rgba(232,160,0,.5);transition:width .1s linear}
+
+/* ── REVEAL TEXT ── */
+.reveal-text .word{display:inline-block;opacity:0;transform:translateY(6px);transition:opacity .4s ease,transform .4s ease}
+.reveal-text .word.shown{opacity:1;transform:translateY(0)}
+
+/* ── HIGHLIGHT PULL QUOTE ── */
+.pull-quote{border-left:4px solid var(–amber);background:rgba(232,160,0,.04);padding:14px 16px;margin:16px 0;position:relative;opacity:0;transform:translateX(-12px);transition:opacity .5s ease,transform .5s ease}
+.pull-quote.show{opacity:1;transform:translateX(0)}
+.pull-quote-text{font-family:‘Special Elite’,serif;font-size:clamp(14px,4vw,18px);color:var(–amber);line-height:1.5;letter-spacing:.5px}
+.pull-quote-src{font-family:‘Share Tech Mono’,monospace;font-size:9px;color:var(–khaki-dim);margin-top:6px;letter-spacing:1px}
+
+/* ── PAC-MAN SECTION ── */
+.pacman-wrap{border:2px solid var(–amber);background:var(–paper);margin-bottom:14px;position:relative;overflow:hidden}
+.pac-bar{background:rgba(232,160,0,.1);border-bottom:1px solid rgba(232,160,0,.3);padding:5px 10px;display:flex;justify-content:space-between;align-items:center}
+.pac-bar-t{font-family:‘Share Tech Mono’,monospace;font-size:7px;color:var(–amber);letter-spacing:2px;line-height:1.6}
+.pac-body{padding:14px;text-align:center;position:relative;z-index:1}
+.pac-flavor{font-family:‘Special Elite’,serif;font-size:13px;color:rgba(200,185,122,.22);font-style:italic;margin-bottom:10px}
+.pac-score-row{display:flex;justify-content:center;gap:24px;margin:8px 0}
+.pac-score-lbl{font-family:‘Press Start 2P’,monospace;font-size:6px;color:var(–khaki-dim);display:block;margin-bottom:4px}
+.pac-score-val{font-family:‘Press Start 2P’,monospace;font-size:14px;color:var(–amber);text-shadow:0 0 10px rgba(232,160,0,.4)}
+#pacCanvas{display:block;margin:0 auto;background:#000;border:1px solid rgba(232,160,0,.3);max-width:100%;touch-action:none}
+.pac-controls{display:flex;gap:6px;justify-content:center;margin-top:10px;flex-wrap:wrap}
+.pac-btn{font-family:‘Press Start 2P’,monospace;font-size:7px;padding:9px 14px;background:transparent;border:1px solid var(–amber);color:var(–amber);cursor:pointer;letter-spacing:1px;-webkit-tap-highlight-color:transparent}
+.pac-btn:active{background:rgba(232,160,0,.1)}
+.pac-dpad{display:grid;grid-template-columns:repeat(3,50px);grid-template-rows:repeat(3,50px);gap:4px;justify-content:center;margin-top:10px}
+.pac-d{font-family:‘Press Start 2P’,monospace;font-size:12px;background:transparent;border:1px solid rgba(200,185,122,.25);color:var(–khaki);cursor:pointer;display:flex;align-items:center;justify-content:center;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+.pac-d:active{background:rgba(200,185,122,.12)}
+.pac-d.empty{border:none;pointer-events:none}
+.pac-hint{font-family:‘Press Start 2P’,monospace;font-size:5px;color:var(–khaki-dim);margin-top:9px;line-height:2}
+#pacEgg{display:none;margin-top:14px;border:2px solid var(–amber);padding:20px 14px;background:rgba(232,160,0,.05)}
+#pacEgg.show{display:block;animation:egApp .6s ease both,egPul 3s 1s ease-in-out infinite}
+@keyframes egApp{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:scale(1)}}
+@keyframes egPul{0%,100%{box-shadow:0 0 16px rgba(232,160,0,.08)}50%{box-shadow:0 0 36px rgba(232,160,0,.22)}}
+.egg-title{font-family:‘Special Elite’,serif;font-size:clamp(22px,7vw,30px);color:var(–amber);text-shadow:0 0 14px rgba(232,160,0,.4);margin-bottom:8px}
+.egg-stars{font-family:‘Press Start 2P’,monospace;font-size:9px;color:var(–amber);letter-spacing:5px;display:block;margin:8px 0;animation:stBl 1.5s ease-in-out infinite alternate}
+@keyframes stBl{from{opacity:.6}to{opacity:1}}
+.egg-body{font-size:12px;color:rgba(200,185,122,.85);line-height:1.85;margin-bottom:14px;font-family:‘Courier Prime’,monospace}
+.egg-btn{display:inline-block;background:var(–amber);color:#000;font-family:‘Press Start 2P’,monospace;font-size:8px;padding:12px 18px;text-decoration:none;box-shadow:4px 4px 0 #5a3d00;cursor:pointer;letter-spacing:1px}
+
+</style>
+</head>
+<body>
+<div id="readProgress"></div>
+<div class="wrap">
+
+<!-- TOP BANNER -->
+
+<div class="top-banner">
+  🚨 DOSSIER ÉDITORIAL INDÉPENDANT · CRYPTOCOMIKS · PAS AFFILIÉ AU GOUVERNEMENT · NFA 🚨
+</div>
+
+<!-- HEADER -->
+
+<div class="header">
+  <div class="file-ref">
+    <span>DOSSIER N° KW-2026-04</span>
+    <span>CLASSIFICATION : PUBLIC</span>
+    <span>DATE : 23.04.2026</span>
+  </div>
+
+  <div class="classified-stamp">⬛ DOSSIER D'ENQUÊTE ⬛</div>
+
+  <div class="subject-line">SUJET : NOMINATION AU POSTE DE PRÉSIDENT — RÉSERVE FÉDÉRALE DES ÉTATS-UNIS</div>
+
+  <div class="h-name">KEVIN WARSH</div>
+  <div class="h-sub">L'HOMME QUI VA CONTRÔLER VOS CRYPTOS · ANALYSE COMPLÈTE</div>
+
+  <div class="id-block">
+    <div class="id-photo">
+      <div class="id-photo-icon">👤</div>
+      <div class="id-photo-label">SUJET KW</div>
+    </div>
+    <div class="id-fields">
+      <div class="id-row"><span class="id-label">NOM</span><span class="id-val">Kevin M. Warsh</span></div>
+      <div class="id-row"><span class="id-label">ÂGE</span><span class="id-val">56 ans (né en 1970)</span></div>
+      <div class="id-row"><span class="id-label">RÔLE</span><span class="id-val">Candidat — Pdt Fed</span></div>
+      <div class="id-row"><span class="id-label">PATRIMOINE</span><span class="id-val">$131M → $209M</span></div>
+      <div class="id-row"><span class="id-label">STATUT</span><span class="id-val"><span style="color:var(--amber)">⬛ EN COURS</span></span></div>
+    </div>
+  </div>
+
+  <div style="margin-top:12px;font-family:'Share Tech Mono',monospace;font-size:8px;color:var(--khaki-dim);line-height:2;">
+    SOURCE : DÉCLARATIONS OGE (69 PAGES) · AUDITION SÉNAT 21.04.2026 · SOURCES PUBLIQUES<br>
+    RAPPORT ÉDITORIAL — CRYPTOCOMIKS © 2026 · @CRYPTOCOMIKS
+  </div>
+</div>
+
+<!-- INTRO EDITO -->
+
+<div class="doc">
+  <div class="doc-bar">
+    <span class="doc-title">INTRODUCTION — POURQUOI IL FAUT LE CONNAÎTRE</span>
+    <span class="doc-ref">REF-01</span>
+  </div>
+  <div class="doc-body">
+    <div class="flavor">// "Power is not given. It is taken." — Frank Underwood</div>
+    <p class="reveal-text">Ce matin, entre deux cafés, on s'est dit — il faut que tu le connaisses.</p>
+    <p class="reveal-text"><span class="hlw">Kevin Warsh</span> est nominé par Trump pour prendre la tête de la <span class="hl">Réserve Fédérale américaine</span> — la banque centrale la plus puissante du monde. La personne qui fixe les taux d'intérêt mondiaux. Celle qui décide si l'argent est cher ou pas cher.</p>
+    <p class="reveal-text">Et le détail que personne ne te dit encore : il est le <span class="hl">premier candidat à la présidence de la Fed en 113 ans</span> à avoir des investissements personnels dans la crypto. Solana. Polymarket. Plus de 30 positions crypto déclarées. Un homme qui va potentiellement contrôler les taux — et qui a déjà misé lui-même sur les mêmes actifs que toi.</p>
+
+```
+<div class="alert">
+  <span class="alert-tag">⚠ SIGNAL FORT</span>
+  <p>Un président de la Fed pro-crypto + taux potentiellement à la baisse = combinaison historiquement favorable aux actifs risqués, dont les cryptomonnaies. Mais c'est aussi une situation sans précédent qui mérite d'être comprise en profondeur.</p>
+</div>
+```
+
+  </div>
+</div>
+
+<!-- CHIFFRES CLÉS -->
+
+<div class="doc">
+  <div class="doc-bar">
+    <span class="doc-title">FICHE SIGNALÉTIQUE — CHIFFRES CLÉS</span>
+    <span class="doc-ref">REF-02</span>
+  </div>
+  <div class="doc-body">
+    <div class="stitle">DONNÉES VÉRIFIÉES</div>
+    <div class="fact-grid">
+      <div class="fact-card"><span class="fc-label">PATRIMOINE DÉCLARÉ</span><div class="fc-val">$131M</div><div style="font-size:9px;color:var(--khaki-dim);margin-top:3px">→ $209M selon les fourchettes OGE</div></div>
+      <div class="fact-card"><span class="fc-label">POSITIONS CRYPTO</span><div class="fc-val">30+</div><div style="font-size:9px;color:var(--khaki-dim);margin-top:3px">Sur 69 pages de déclarations</div></div>
+      <div class="fact-card"><span class="fc-label">HONORAIRES 2025</span><div class="fc-val">$780K</div><div style="font-size:9px;color:var(--khaki-dim);margin-top:3px">En 6 mois seulement</div></div>
+      <div class="fact-card"><span class="fc-label">CONSULTING DRUCKENMILLER</span><div class="fc-val red">$10.2M</div><div style="font-size:9px;color:var(--khaki-dim);margin-top:3px">Duquesne Family Office</div></div>
+      <div class="fact-card"><span class="fc-label">SERAIT LE + RICHE</span><div class="fc-val">1er</div><div style="font-size:9px;color:var(--khaki-dim);margin-top:3px">Pdt Fed de l'histoire si confirmé</div></div>
+      <div class="fact-card"><span class="fc-label">PREMIER AVEC CRYPTO</span><div class="fc-val green">113 ans</div><div style="font-size:9px;color:var(--khaki-dim);margin-top:3px">Depuis la création de la Fed</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- TIMELINE -->
+
+<div class="doc">
+  <div class="doc-bar">
+    <span class="doc-title">CHRONOLOGIE — QUI EST-IL VRAIMENT ?</span>
+    <span class="doc-ref">REF-03</span>
+  </div>
+  <div class="doc-body">
+    <div class="stitle">LE PARCOURS</div>
+    <div class="timeline">
+      <div class="tl-item">
+        <div class="tl-left"><div class="tl-year">1970</div><div class="tl-line"></div></div>
+        <div class="tl-content"><div class="tl-event">Naissance à Albany, New York. Famille de la classe moyenne.</div></div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-left"><div class="tl-year">1992</div><div class="tl-line"></div></div>
+        <div class="tl-content">
+          <div class="tl-event"><span class="hlw">Stanford University</span> — Diplôme en politique publique, mention très bien.</div>
+          <div class="tl-note">Rencontre Peter Thiel et Marc Andreessen à Stanford. Ces amitiés façonnent durablement sa vision.</div>
+        </div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-left"><div class="tl-year">1995</div><div class="tl-line"></div></div>
+        <div class="tl-content">
+          <div class="tl-event"><span class="hlw">Harvard Law School</span> — Diplôme de droit avec honors.</div>
+          <div class="tl-note">Spécialisation : droit économique et politique de régulation.</div>
+        </div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-left"><div class="tl-year">1996</div><div class="tl-line"></div></div>
+        <div class="tl-content">
+          <div class="tl-event"><span class="hlw">Morgan Stanley</span> — Département M&A (fusions-acquisitions). Devient VP et Directeur Exécutif.</div>
+          <div class="tl-note">S'imprègne des rouages de Wall Street pendant 6 ans.</div>
+        </div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-left"><div class="tl-year">2002</div><div class="tl-line"></div></div>
+        <div class="tl-content">
+          <div class="tl-event">Rejoint la <span class="hlw">Maison Blanche de George W. Bush</span> — Conseiller spécial économique et Secrétaire exécutif du Conseil Économique National.</div>
+          <div class="tl-note">Gère la réponse aux scandales comptables (Enron, etc.) → Loi Sarbanes-Oxley.</div>
+        </div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-left"><div class="tl-year">2002</div><div class="tl-line"></div></div>
+        <div class="tl-content">
+          <div class="tl-event">Épouse <span class="hlw">Jane Lauder</span>, petite-fille d'Estée Lauder (milliardaire). Son beau-père Ronald Lauder est un ami de longue date de Trump.</div>
+        </div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-left"><div class="tl-year">2006</div><div class="tl-line"></div></div>
+        <div class="tl-content">
+          <div class="tl-event">Nommé <span class="hl">Gouverneur de la Réserve Fédérale</span> par Bush. À 35 ans, le plus jeune gouverneur de l'histoire de la Fed.</div>
+        </div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-left"><div class="tl-year">2008</div><div class="tl-line"></div></div>
+        <div class="tl-content">
+          <div class="tl-event">Crise financière mondiale. Warsh est <span class="hlw">l'intermédiaire clé</span> entre la Fed et Wall Street. Négocie la survie de Goldman Sachs, Morgan Stanley, le rachat de Bear Stearns par JPMorgan, le sauvetage d'AIG.</div>
+          <div class="tl-note">Il voit la crise de l'intérieur. Personne ne comprend mieux le système.</div>
+        </div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-left"><div class="tl-year">2011</div><div class="tl-line"></div></div>
+        <div class="tl-content">
+          <div class="tl-event">Démissionne de la Fed. Désaccord avec le QE (quantitative easing) de Bernanke. <span class="hlw">Prédit que l'inflation reviendra.</span></div>
+          <div class="tl-note">Il avait raison. L'inflation a effectivement explosé en 2021-2022.</div>
+        </div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-left"><div class="tl-year">2011</div><div class="tl-line"></div></div>
+        <div class="tl-content">
+          <div class="tl-event">Rejoint <span class="hlw">Duquesne Family Office</span> de Stanley Druckenmiller (l'un des meilleurs investisseurs macro de l'histoire). Gagne $10.2M en honoraires de consulting.</div>
+        </div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-left"><div class="tl-year">2011</div><div class="tl-line"></div></div>
+        <div class="tl-content">
+          <div class="tl-event">Dîner avec Marc Andreessen. Voit le White Paper Bitcoin pour la première fois.</div>
+          <div class="tl-note">Début de sa fascination pour le crypto.</div>
+        </div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-left"><div class="tl-year">2018</div><div class="tl-line"></div></div>
+        <div class="tl-content">
+          <div class="tl-event">Écrit dans le <span class="hlw">Wall Street Journal</span> que le Bitcoin pourrait devenir "une réserve de valeur durable, similaire à l'or".</div>
+        </div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-left"><div class="tl-year">Jan. 2026</div><div class="tl-line"></div></div>
+        <div class="tl-content">
+          <div class="tl-event">Trump le nomme pour <span class="hl">remplacer Jerome Powell</span> à la tête de la Fed.</div>
+        </div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-left"><div class="tl-year">Avr. 2026</div><div class="tl-line"></div></div>
+        <div class="tl-content">
+          <div class="tl-event"><span class="hl">Audition du Sénat le 21 avril 2026.</span> Déclaration de 69 pages au Bureau d'Éthique Gouvernementale. 30+ positions crypto révélées.</div>
+          <div class="tl-note"><span class="blink">▶</span> Statut : en attente de confirmation.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- RÉSEAU -->
+
+<div class="doc">
+  <div class="doc-bar">
+    <span class="doc-title">RÉSEAU D'INFLUENCE — SES CONNEXIONS</span>
+    <span class="doc-ref">REF-04</span>
+  </div>
+  <div class="doc-body">
+    <div class="stitle">QUI IL CONNAÎT</div>
+    <div class="srow"><span class="slbl">PETER THIEL</span><div class="sbar"><div class="sfill" data-width="90"></div></div><span class="sval">Ami Stanford</span></div>
+    <div class="srow"><span class="slbl">MARC ANDREESSEN</span><div class="sbar"><div class="sfill" data-width="85"></div></div><span class="sval">Ami Stanford</span></div>
+    <div class="srow"><span class="slbl">STANLEY DRUCKENMILLER</span><div class="sbar"><div class="sfill sf-red" data-width="95"></div></div><span class="sval">Patron · $10.2M</span></div>
+    <div class="srow"><span class="slbl">DONALD TRUMP</span><div class="sbar"><div class="sfill sf-red" data-width="80"></div></div><span class="sval">Nomination</span></div>
+    <div class="srow"><span class="slbl">DAVID SACKS</span><div class="sbar"><div class="sfill" data-width="70"></div></div><span class="sval">Co-investisseur</span></div>
+    <div class="srow"><span class="slbl">BEN BERNANKE</span><div class="sbar"><div class="sfill" data-width="75"></div></div><span class="sval">Ancien patron Fed</span></div>
+    <div class="srow"><span class="slbl">RONALD LAUDER</span><div class="sbar"><div class="sfill" data-width="65"></div></div><span class="sval">Beau-père · ami Trump</span></div>
+
+```
+<div class="qt">
+  "J'ai grandi avec certaines des personnes qui sont devenues la nouvelle génération de leaders du venture capital. Peter Thiel et Marc Andreessen me viennent à l'esprit — des amis depuis mes années à Stanford."
+  <div class="qtsrc">— Kevin Warsh, interview 2025</div>
+</div>
+```
+
+  </div>
+</div>
+
+<!-- PORTFOLIO CRYPTO -->
+
+<div class="doc">
+  <div class="doc-bar">
+    <span class="doc-title">PORTEFEUILLE CRYPTO — DÉCLARATIONS OGE (DOCUMENT 278e)</span>
+    <span class="doc-ref">REF-05</span>
+  </div>
+  <div class="doc-body">
+    <div class="stitle">SES POSITIONS CRYPTO DÉCLARÉES</div>
+    <p>Extrait de la déclaration de 69 pages. Les montants exacts ne sont pas disponibles (chaque ligne < $1 000 selon les règles OGE, mais via des fonds dont la valeur totale peut être bien supérieure).</p>
+
+```
+<!-- CHART CRYPTO CATEGORIES -->
+<div class="chart-wrap">
+  <div class="chart-title">◈ RÉPARTITION PAR CATÉGORIE — POSITIONS CRYPTO WARSH</div>
+  <div style="height:200px;position:relative"><canvas id="chartCryptoCat"></canvas></div>
+  <div class="chart-note">Source : OGE Form 278e · CoinDesk · DL News · The Block</div>
+</div>
+
+<table class="ctbl">
+  <tr><th>ACTIF / SOCIÉTÉ</th><th>CATÉGORIE</th><th>DESCRIPTION</th></tr>
+  <tr><td><strong>Solana</strong></td><td><span class="badge badge-l1">L1</span></td><td>Blockchain Layer 1 · Concurrent d'Ethereum</td></tr>
+  <tr><td><strong>Optimism</strong></td><td><span class="badge badge-l1">L2</span></td><td>Layer 2 Ethereum · Scalabilité</td></tr>
+  <tr><td><strong>Blast</strong></td><td><span class="badge badge-l1">L2</span></td><td>Layer 2 avec yield natif</td></tr>
+  <tr><td><strong>Zero Gravity (0G)</strong></td><td><span class="badge badge-l1">L1</span></td><td>Blockchain focalisée IA</td></tr>
+  <tr><td><strong>Compound</strong></td><td><span class="badge badge-defi">DeFi</span></td><td>Protocole de prêt décentralisé</td></tr>
+  <tr><td><strong>dYdX</strong></td><td><span class="badge badge-defi">DeFi</span></td><td>Exchange dérivés décentralisé</td></tr>
+  <tr><td><strong>Lighter</strong></td><td><span class="badge badge-defi">DeFi</span></td><td>Plateforme de trading dérivés</td></tr>
+  <tr><td><strong>Eulith</strong></td><td><span class="badge badge-defi">DeFi</span></td><td>DeFi institutionnel on-chain</td></tr>
+  <tr><td><strong>Polychain Capital</strong></td><td><span class="badge badge-vc">VC</span></td><td>Fonds crypto majeur</td></tr>
+  <tr><td><strong>Polymarket</strong></td><td><span class="badge badge-pay">PRED</span></td><td>Marché de prédiction décentralisé</td></tr>
+  <tr><td><strong>Dapper Labs</strong></td><td><span class="badge badge-nft">NFT</span></td><td>NBA Top Shot · Flow blockchain</td></tr>
+  <tr><td><strong>Render</strong></td><td><span class="badge badge-defi">INFRA</span></td><td>Réseau décentralisé GPU / IA</td></tr>
+  <tr><td><strong>Lemon Cash</strong></td><td><span class="badge badge-pay">PAY</span></td><td>Néobanque crypto Amérique Latine</td></tr>
+  <tr><td><strong>Bitwise AM</strong></td><td><span class="badge badge-vc">ETF</span></td><td>Gestionnaire ETF Bitcoin spot</td></tr>
+  <tr><td><strong>Basis (algo stable)</strong></td><td><span class="badge badge-defi">STABLE</span></td><td>Stablecoin algorithmique (ancien)</td></tr>
+  <tr><td><strong>DeSo</strong></td><td><span class="badge badge-l1">WEB3</span></td><td>Blockchain pour réseaux sociaux décentralisés</td></tr>
+  <tr><td><strong>OnJuno / OneSafe</strong></td><td><span class="badge badge-pay">PAY</span></td><td>Infrastructure DeFi / paiements</td></tr>
+  <tr><td><strong>Friends with Benefits</strong></td><td><span class="badge badge-nft">DAO</span></td><td>DAO communautaire Web3</td></tr>
+  <tr><td><strong>Flashnet / Tenderly</strong></td><td><span class="badge badge-defi">INFRA</span></td><td>Dev tools Ethereum</td></tr>
+  <tr><td><i>+ 10 autres positions</i></td><td>—</td><td>Via fonds DCM / AVF I II III / AVGF I II</td></tr>
+</table>
+
+<div class="alert">
+  <span class="alert-tag">📋 NOTE EDITORIALE</span>
+  <p>Si Warsh est confirmé, les règles de la Fed lui imposent de <strong>désinvestir</strong> ses positions crypto. Mais sa connaissance intime du secteur et ses convictions restent. Ses décisions de politique monétaire pourraient être plus nuancées que celles de ses prédécesseurs — dans un sens comme dans l'autre.</p>
+</div>
+```
+
+  </div>
+</div>
+
+<!-- AUTRES INVESTISSEMENTS -->
+
+<div class="doc">
+  <div class="doc-bar">
+    <span class="doc-title">PORTEFEUILLE ÉLARGI — AU-DELÀ DE LA CRYPTO</span>
+    <span class="doc-ref">REF-06</span>
+  </div>
+  <div class="doc-body">
+    <div class="stitle">SES AUTRES PARIS</div>
+    <p>Le portefeuille de Warsh va bien au-delà de la crypto. Il reflète une vision de l'avenir technologique très précise :</p>
+    <ul>
+      <li><span class="hlw">SpaceX</span> — représente près de 20% de son portefeuille</li>
+      <li><span class="hlw">Palantir</span> — via Druckenmiller, position IA / data defense</li>
+      <li><span class="hlw">Intelligence artificielle</span> — plusieurs startups IA non nommées</li>
+      <li><span class="hlw">Édition génomique</span> — exposition au secteur biotech</li>
+      <li><span class="hlw">Aérospatiale</span> — plusieurs positions frontier tech</li>
+      <li><span class="hlw">Sandbox VR</span> — plateforme réalité virtuelle</li>
+      <li><span class="hlw">Moov</span> — infrastructure bancaire / paiements</li>
+      <li><span class="hlw">HighFi</span> — système opérationnel de prêt</li>
+      <li><span class="hlw">Robot barista</span> — une startup de robots cafetiers dans les aéroports</li>
+    </ul>
+
+```
+<!-- CHART ALLOCATION -->
+<div class="chart-wrap">
+  <div class="chart-title">◈ PROFIL D'ALLOCATION — WARSH VS POWELL (COMPARAISON)</div>
+  <div style="height:190px;position:relative"><canvas id="chartAlloc"></canvas></div>
+  <div class="chart-note">Estimations éditoriales basées sur les déclarations publiques OGE</div>
+</div>
+
+<div class="qt">
+  "Nous sommes probablement au début des cas d'usage de l'IA."
+  <div class="qtsrc">— Kevin Warsh, Stanford GSB, Mai 2025</div>
+</div>
+```
+
+  </div>
+</div>
+
+<!-- REVENUS & CONSULTING -->
+
+<div class="doc">
+  <div class="doc-bar">
+    <span class="doc-title">FLUX DE REVENUS — HONORAIRES & CONSULTING 2024-2025</span>
+    <span class="doc-ref">REF-07</span>
+  </div>
+  <div class="doc-body">
+    <div class="stitle">D'OÙ VIENT L'ARGENT</div>
+
+```
+<!-- CHART REVENUS -->
+<div class="chart-wrap">
+  <div class="chart-title">◈ HONORAIRES DÉCLARÉS — PRINCIPALES SOURCES (2024-2025)</div>
+  <div style="height:210px;position:relative"><canvas id="chartIncome"></canvas></div>
+  <div class="chart-note">Source : OGE Form 278e · CNBC · CoinDesk · 2025</div>
+</div>
+
+<table class="ctbl">
+  <tr><th>SOURCE</th><th>MONTANT</th><th>TYPE</th></tr>
+  <tr><td><strong>Duquesne Family Office</strong> (Druckenmiller)</td><td class="hl">$10.2M</td><td>Consulting</td></tr>
+  <tr><td><strong>GoldenTree Asset Management</strong></td><td class="hl">$1.55M</td><td>Consulting</td></tr>
+  <tr><td><strong>Cerberus Capital</strong></td><td class="hl">$750K</td><td>Consulting</td></tr>
+  <tr><td><strong>Brevan Howard</strong></td><td class="hl">$750K</td><td>Honoraires</td></tr>
+  <tr><td><strong>TPG, Warburg Pincus, State Street...</strong></td><td class="hl">$780K</td><td>Conférences (6 mois)</td></tr>
+  <tr><td><strong>Eli Lilly, Centerview Partners</strong></td><td class="hl">Inclus</td><td>Speaking fees</td></tr>
+</table>
+<p style="font-size:10px;color:var(--khaki-dim);">Note : Druckenmiller, GoldenTree, Cerberus et Brevan Howard ont toutes des opérations significatives dans les actifs numériques.</p>
+```
+
+  </div>
+</div>
+
+<!-- SA VISION CRYPTO & TAUX -->
+
+<div class="doc">
+  <div class="doc-bar">
+    <span class="doc-title">SA VISION — CRYPTO, BITCOIN & POLITIQUE MONÉTAIRE</span>
+    <span class="doc-ref">REF-08</span>
+  </div>
+  <div class="doc-body">
+    <div class="stitle">CE QU'IL PENSE VRAIMENT</div>
+
+```
+<div class="pull-quote">
+  <div class="pull-quote-text">💡 Un président de la Fed qui pense que Bitcoin "peut aider les décideurs politiques à savoir quand ils font les choses bien ou mal" — c'est inédit en 113 ans d'histoire.</div>
+  <div class="pull-quote-src">— ANALYSE ÉDITORIALE CRYPTOCOMIKS</div>
+</div>
+<div class="qt">
+  "Bitcoin ne me dérange pas. Je le considère comme un actif important qui peut aider les décideurs politiques à savoir quand ils font les choses bien — ou mal. Ce n'est pas un substitut au dollar."
+  <div class="qtsrc">— Kevin Warsh, Hoover Institution, Mai 2025</div>
+</div>
+
+<div class="qt">
+  "Pour les personnes de moins de 40 ans, Bitcoin est leur nouvel or."
+  <div class="qtsrc">— Kevin Warsh, CNBC, 2021</div>
+</div>
+
+<div class="qt">
+  "Il y a de vrais innovateurs qui construisent dans et autour du crypto. C'est une partie de la compétitivité économique de l'Amérique."
+  <div class="qtsrc">— Kevin Warsh, interview Hoover, 2025</div>
+</div>
+
+<p class="reveal-text">Sur les taux : Warsh a critiqué Powell pour ne pas avoir agi assez vite contre l'inflation en 2021. Il était dans le camp des <span class="hl">hawks</span> (austérité monétaire). Mais Trump le nomme précisément parce qu'il espère des baisses de taux rapides. Warsh devra naviguer entre ses convictions et les attentes de la Maison Blanche.</p>
+
+<!-- CHART SCÉNARIOS TAUX -->
+<div class="chart-wrap">
+  <div class="chart-title">◈ SCÉNARIOS DE POLITIQUE MONÉTAIRE — IMPACT CRYPTO</div>
+  <div style="height:180px;position:relative"><canvas id="chartRates"></canvas></div>
+  <div class="chart-note">Analyse éditoriale CryptoComiks — pas une prévision financière</div>
+</div>
+```
+
+  </div>
+</div>
+
+<!-- CONTROVERSES -->
+
+<div class="doc">
+  <div class="doc-bar">
+    <span class="doc-title">POINTS DE VIGILANCE — QUESTIONS SOULEVÉES</span>
+    <span class="doc-ref">REF-09</span>
+  </div>
+  <div class="doc-body">
+    <div class="stitle">LES QUESTIONS QUI SE POSENT</div>
+    <p>Ces éléments sont des faits publics débattus lors de l'audition sénatoriale. Ils ne constituent pas une accusation — ils font partie du débat démocratique normal sur une nomination à ce niveau.</p>
+
+```
+<ul>
+  <li><span class="hlw">Conflit d'intérêts potentiel :</span> Ses investissements crypto sont dans des secteurs que la Fed régule ou influence. Il a promis de désinvestir si confirmé.</li>
+  <li><span class="hlw">Indépendance de la Fed :</span> La sénatrice Elizabeth Warren l'a qualifié de potentiel "sock puppet" de Trump sur la politique des taux. Warsh a nié toute pression.</li>
+  <li><span class="hlw">Dapper Labs :</span> Une de ses positions NFT concerne une société qui a fait face à des poursuites pour partage de données clients sans consentement (affaire réglée en 2026).</li>
+  <li><span class="hlw">Sénateur Tillis :</span> Un républicain menace de bloquer la nomination jusqu'à l'abandon des poursuites DOJ contre Jerome Powell.</li>
+  <li><span class="hlw">Confidentialité partielle :</span> Certaines holdings non divulguées en raison d'accords de confidentialité — la valeur réelle pourrait être supérieure aux $209M déclarés.</li>
+</ul>
+```
+
+  </div>
+</div>
+
+<!-- CE QUE ÇA CHANGE POUR TOI -->
+
+<div class="doc">
+  <div class="doc-bar">
+    <span class="doc-title">ANALYSE — CE QUE ÇA CHANGE POUR TOI</span>
+    <span class="doc-ref">REF-10</span>
+  </div>
+  <div class="doc-body">
+    <div class="stitle">IMPACT SUR TES CRYPTOS</div>
+    <div class="fact-grid">
+      <div class="fact-card">
+        <span class="fc-label">SI CONFIRMÉ + BAISSE TAUX</span>
+        <div class="fc-val green" style="font-size:18px;">BULLISH</div>
+        <div style="font-size:10px;color:var(--khaki-dim);margin-top:4px;line-height:1.6">Taux bas = argent moins cher = appétit pour le risque = favorable à la crypto</div>
+      </div>
+      <div class="fact-card">
+        <span class="fc-label">SI CONFIRMÉ + HAWKISH</span>
+        <div class="fc-val red" style="font-size:18px;">NEUTRE</div>
+        <div style="font-size:10px;color:var(--khaki-dim);margin-top:4px;line-height:1.6">Sa rigueur historique sur l'inflation pourrait brider l'enthousiasme</div>
+      </div>
+      <div class="fact-card">
+        <span class="fc-label">RÉGULATION CRYPTO</span>
+        <div class="fc-val green" style="font-size:18px;">+</div>
+        <div style="font-size:10px;color:var(--khaki-dim);margin-top:4px;line-height:1.6">Un président qui comprend la tech pourrait favoriser une régulation plus nuancée</div>
+      </div>
+      <div class="fact-card">
+        <span class="fc-label">NON CONFIRMÉ</span>
+        <div class="fc-val" style="font-size:18px;color:var(--white);">ATTENTE</div>
+        <div style="font-size:10px;color:var(--khaki-dim);margin-top:4px;line-height:1.6">Powell reste en poste jusqu'en mai. Transition potentiellement chaotique.</div>
+      </div>
+    </div>
+
+```
+<div class="alert">
+  <span class="alert-tag">⚡ POINT CLÉ</span>
+  <p class="reveal-text">La Fed ne contrôle pas directement la crypto. Mais elle contrôle les taux d'intérêt — et les taux influencent directement l'appétit au risque des investisseurs. Un environnement de taux bas est historiquement favorable à Bitcoin et aux actifs risqués en général.</p>
+</div>
+```
+
+  </div>
+</div>
+
+<!-- CHART RÉSEAU D'INFLUENCE -->
+
+<div class="doc">
+  <div class="doc-bar">
+    <span class="doc-title">RADAR — NIVEAU D'INFLUENCE PAR DOMAINE</span>
+    <span class="doc-ref">REF-11</span>
+  </div>
+  <div class="doc-body">
+    <div class="stitle">PROFIL D'INFLUENCE WARSH</div>
+    <div class="pull-quote">
+      <div class="pull-quote-text">"L'homme le plus connecté à ne jamais avoir été président de la Fed — jusqu'ici."</div>
+      <div class="pull-quote-src">— ANALYSE CRYPTOCOMIKS</div>
+    </div>
+    <div class="chart-wrap">
+      <div class="chart-title">◈ INDICE D'INFLUENCE PAR DOMAINE (ANALYSE ÉDITORIALE)</div>
+      <div style="height:220px;position:relative"><canvas id="chartRadar"></canvas></div>
+      <div class="chart-note">Indice qualitatif 0-100 basé sur parcours public · Analyse éditoriale CryptoComiks</div>
+    </div>
+    <p class="reveal-text">Sa particularité : <strong style="color:var(--white)">Warsh est l'un des rares profils</strong> à combiner une expérience de terrain dans les <span style="color:var(--amber)">trois grands écosystèmes</span> — Wall Street, Washington, et Silicon Valley. C'est précisément ce qui le rend imprévisible, et donc fascinant à analyser.</p>
+  </div>
+</div>
+
+<!-- PAC-MAN EASTER EGG -->
+
+<div class="pacman-wrap">
+  <div class="pac-bar">
+    <span class="pac-bar-t">FED_RUNNER.EXE — MINI JEU RÉTRO</span>
+    <span style="font-family:'Share Tech Mono',monospace;font-size:7px;color:rgba(200,185,122,.4)">EASTER EGG</span>
+  </div>
+  <div class="pac-body">
+    <div class="pac-flavor">// "Eating all the dots represents quantitative easing." — Personne, jamais.</div>
+    <div class="pac-score-row">
+      <div><span class="pac-score-lbl">SCORE</span><span class="pac-score-val" id="pacScore">000</span></div>
+      <div><span class="pac-score-lbl">VIES</span><span class="pac-score-val" id="pacLives">♦♦♦</span></div>
+      <div><span class="pac-score-lbl">NIVEAU</span><span class="pac-score-val" id="pacLevel">1</span></div>
+    </div>
+    <canvas id="pacCanvas" width="280" height="280"></canvas>
+    <div class="pac-dpad">
+      <div class="pac-d empty"></div>
+      <div class="pac-d" id="pd-up">▲</div>
+      <div class="pac-d empty"></div>
+      <div class="pac-d" id="pd-left">◀</div>
+      <div class="pac-d empty"></div>
+      <div class="pac-d" id="pd-right">▶</div>
+      <div class="pac-d empty"></div>
+      <div class="pac-d" id="pd-down">▼</div>
+      <div class="pac-d empty"></div>
+    </div>
+    <div class="pac-controls">
+      <button class="pac-btn" id="pacStart">▶ JOUER</button>
+      <button class="pac-btn" id="pacReset">↺ RESET</button>
+    </div>
+    <div class="pac-hint">MOBILE : D-PAD ▲▼◀▶ &nbsp;|&nbsp; PC : TOUCHES FLÈCHES &nbsp;|&nbsp; MANGE TOUS LES POINTS POUR GAGNER</div>
+
+```
+<div id="pacEgg">
+  <span class="egg-stars">★ ★ ★ ★ ★</span>
+  <div class="egg-title">🎉 EASTER EGG DÉCOUVERT !</div>
+  <div class="egg-body">
+    Tu viens de terminer <strong>FED_RUNNER</strong> et de débloquer un easter egg caché dans ce dossier.<br><br>
+    Envoie-nous le mot secret <span style="color:var(--amber);font-family:'Press Start 2P',monospace;font-size:9px">"PAC"</span> en DM sur Instagram et tu recevras une belle surprise de notre part. 🎁<br><br>
+    Bienvenue dans le club de ceux qui lisent <em>et jouent</em> jusqu'au bout.
+  </div>
+  <a href="https://www.instagram.com/cryptocomiks" target="_blank" class="egg-btn">▶ DM @CRYPTOCOMIKS — ÉCRIRE "PAC"</a>
+  <span class="egg-stars">★ ★ ★ ★ ★</span>
+</div>
+```
+
+  </div>
+</div>
+
+<!-- CTA -->
+
+<div class="cta">
+  <div class="cta-title">📂 DOSSIER COMPLET SUR INSTAGRAM</div>
+  <div class="cta-sub">TU VEUX ALLER ENCORE PLUS LOIN ?<br>ON DÉCORTIQUE TOUT EN STORIES & POSTS.</div>
+  <div class="cta-body">
+    Chaque semaine, on scrute les radars à 7h du matin pour toi.<br>
+    Suis <span class="hl">@CryptoComiks</span> pour ne rien rater des prochains dossiers.<br><br>
+    <em>Et si tu veux une action gratuite — envoie-nous un DM. 🎁</em>
+  </div>
+  <a href="https://www.instagram.com/cryptocomiks" target="_blank" class="cta-btn">▶ @CRYPTOCOMIKS SUR INSTAGRAM</a>
+</div>
+
+<!-- BOTTOM STAMP -->
+
+<div class="bottom-stamp">RAPPORT ÉDITORIAL INDÉPENDANT</div>
+
+<!-- SEPARATEUR -->
+
+<div class="sec-div"><div class="sec-div-line"></div><div class="sec-div-label">FIN DU DOSSIER KW-2026-04</div><div class="sec-div-line"></div></div>
+
+<div class="footer">
+  <p>© 2026 CryptoComiks · Rapport éditorial indépendant · Pas affilié au gouvernement US ni à la Fed · Aucun conseil en investissement</p>
+  <p>Sources : OGE Form 278e · CNBC · CoinDesk · DL News · The Block · Reuters · Wikipedia · Federal Reserve History · Britannica · Gizmodo · PANews · Whalesbook</p>
+  <p style="margin-top:6px;">DOSSIER KW-2026-04 — ARCHIVÉ <span class="blink">■</span></p>
+</div>
+
+</div><!-- /wrap -->
+
+<script>
+/* ══════════════
+   CHARTS SETUP
+══════════════ */
+Chart.defaults.color='rgba(200,185,122,0.5)';
+Chart.defaults.borderColor='rgba(200,185,122,0.08)';
+Chart.defaults.font.family="'Courier Prime',monospace";
+Chart.defaults.font.size=10;
+
+const AMBER='#e8a000';const AMBER_F='rgba(232,160,0,0.15)';
+const RED='#cc2200';const RED_F='rgba(204,34,0,0.15)';
+const GREEN='#6ab840';const GREEN_F='rgba(106,184,64,0.15)';
+const BLUE='#6699ff';const BLUE_F='rgba(102,153,255,0.12)';
+const PURPLE='#9966cc';const PURPLE_F='rgba(153,102,204,0.12)';
+const KHAKI='#c8b97a';const KHAKI_F='rgba(200,185,122,0.1)';
+
+const bgPlugin={id:'bg',beforeDraw(c){const{ctx,chartArea:a}=c;if(!a)return;ctx.save();ctx.fillStyle='#0a0a06';ctx.fillRect(a.left,a.top,a.width,a.height);ctx.restore()}};
+
+const tipStyle={backgroundColor:'#111108',borderColor:AMBER,borderWidth:1,titleColor:AMBER,bodyColor:KHAKI};
+
+/* CHART 1 — Crypto categories donut */
+function initCryptoCat(){
+  new Chart(document.getElementById('chartCryptoCat'),{
+    type:'doughnut',
+    data:{
+      labels:['DeFi / DEX','Layer 1 / L2','Infrastructure','VC / Fonds','NFT / Web3','Paiements / Autres'],
+      datasets:[{data:[28,22,18,12,10,10],backgroundColor:[GREEN_F,AMBER_F,BLUE_F,RED_F,PURPLE_F,KHAKI_F],borderColor:[GREEN,AMBER,BLUE,RED,PURPLE,KHAKI],borderWidth:1.5,hoverOffset:8}]
+    },
+    options:{responsive:true,maintainAspectRatio:false,animation:{duration:1400,easing:'easeOutBack'},cutout:'60%',
+      plugins:{legend:{display:true,position:'bottom',labels:{color:'rgba(200,185,122,0.5)',font:{size:8},boxWidth:10,padding:8}},tooltip:{...tipStyle,callbacks:{label:c=>c.label+' : '+c.parsed+'%'}}}},
+    plugins:[bgPlugin]
+  });
+}
+
+/* CHART 2 — Allocation comparison Warsh vs Powell */
+function initAlloc(){
+  new Chart(document.getElementById('chartAlloc'),{
+    type:'bar',
+    data:{
+      labels:['Crypto/DeFi','IA / Tech','Actions cotées','Biotech','Autres'],
+      datasets:[
+        {label:'Warsh',data:[18,30,35,8,9],backgroundColor:AMBER_F,borderColor:AMBER,borderWidth:1.5,borderRadius:2},
+        {label:'Powell (2017)',data:[0,0,95,0,5],backgroundColor:RED_F,borderColor:RED,borderWidth:1.5,borderRadius:2}
+      ]
+    },
+    options:{responsive:true,maintainAspectRatio:false,animation:{duration:1500},
+      plugins:{legend:{display:true,position:'top',labels:{color:'rgba(200,185,122,0.5)',font:{size:8},boxWidth:10,padding:10}},tooltip:tipStyle},
+      scales:{
+        x:{grid:{color:'rgba(200,185,122,0.05)'},ticks:{color:'rgba(200,185,122,0.4)',font:{size:8}}},
+        y:{grid:{color:'rgba(200,185,122,0.05)'},ticks:{color:'rgba(200,185,122,0.4)',callback:v=>v+'%',font:{size:8}},beginAtZero:true,max:100}
+      }
+    },
+    plugins:[bgPlugin]
+  });
+}
+
+/* CHART 3 — Income sources */
+function initIncome(){
+  new Chart(document.getElementById('chartIncome'),{
+    type:'bar',
+    data:{
+      labels:['Duquesne\n(Druckenmiller)','GoldenTree\nAM','Cerberus\nCapital','Brevan\nHoward','Conf. &\nHonoraires'],
+      datasets:[{label:'Montant ($M)',data:[10.2,1.55,0.75,0.75,0.78],backgroundColor:[RED_F,AMBER_F,KHAKI_F,BLUE_F,GREEN_F],borderColor:[RED,AMBER,KHAKI,BLUE,GREEN],borderWidth:1.5,borderRadius:3}]
+    },
+    options:{responsive:true,maintainAspectRatio:false,animation:{duration:1600,easing:'easeOutBounce'},
+      plugins:{legend:{display:false},tooltip:{...tipStyle,callbacks:{label:c=>'$'+c.parsed.y+'M'}}},
+      scales:{
+        x:{grid:{display:false},ticks:{color:'rgba(200,185,122,0.4)',font:{size:8}}},
+        y:{grid:{color:'rgba(200,185,122,0.05)'},ticks:{color:'rgba(200,185,122,0.4)',callback:v=>'$'+v+'M',font:{size:8}},beginAtZero:true}
+      }
+    },
+    plugins:[bgPlugin]
+  });
+}
+
+/* CHART 4 — Scénarios taux / impact crypto */
+function initRates(){
+  new Chart(document.getElementById('chartRates'),{
+    type:'bar',
+    data:{
+      labels:['Baisse taux rapide','Baisse taux lente','Statu quo','Hausse taux'],
+      datasets:[
+        {label:'Impact Bitcoin (estimé)',data:[85,55,30,-20],backgroundColor:[GREEN_F,AMBER_F,KHAKI_F,RED_F],borderColor:[GREEN,AMBER,KHAKI,RED],borderWidth:1.5,borderRadius:3}
+      ]
+    },
+    options:{responsive:true,maintainAspectRatio:false,animation:{duration:1400},
+      plugins:{legend:{display:false},tooltip:{...tipStyle,callbacks:{label:c=>(c.parsed.y>0?'+':'')+c.parsed.y+'% impact estimé'}}},
+      scales:{
+        x:{grid:{display:false},ticks:{color:'rgba(200,185,122,0.4)',font:{size:8}}},
+        y:{grid:{color:'rgba(200,185,122,0.05)'},ticks:{color:'rgba(200,185,122,0.4)',callback:v=>(v>0?'+':'')+v+'%',font:{size:8}}}
+      }
+    },
+    plugins:[bgPlugin]
+  });
+}
+
+/* ══════════════════════════════
+   INTERSECTION OBSERVER
+══════════════════════════════ */
+const inited={};
+
+const obs=new IntersectionObserver(entries=>{
+  entries.forEach(e=>{
+    if(!e.isIntersecting)return;
+    const el=e.target;
+    el.classList.add('visible','show');
+    obs.unobserve(el);
+    // stagger children
+    el.querySelectorAll('.fact-card').forEach((c,i)=>setTimeout(()=>c.classList.add('show'),i*80));
+    el.querySelectorAll('.tl-item').forEach((c,i)=>setTimeout(()=>c.classList.add('show'),i*70));
+    el.querySelectorAll('.ctbl td').forEach((c,i)=>setTimeout(()=>c.classList.add('show'),i*40));
+    el.querySelectorAll('.sfill[data-width]').forEach(c=>setTimeout(()=>c.style.width=c.dataset.width+'%',200));
+    // charts
+    const b=el.querySelector('.doc-body');if(!b)return;
+    if(b.querySelector('#chartCryptoCat')&&!inited.cc){inited.cc=true;setTimeout(initCryptoCat,300)}
+    if(b.querySelector('#chartAlloc')&&!inited.al){inited.al=true;setTimeout(initAlloc,300)}
+    if(b.querySelector('#chartIncome')&&!inited.inc){inited.inc=true;setTimeout(initIncome,300)}
+    if(b.querySelector('#chartRates')&&!inited.rt){inited.rt=true;setTimeout(initRates,300)}
+  });
+},{threshold:.06});
+
+document.querySelectorAll('.doc').forEach(d=>obs.observe(d));
+</script>
+
+</body>
+</html>
